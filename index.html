@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ghost Hunter Online</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; background: #0a0612;
+    font-family: "Trebuchet MS", system-ui, sans-serif; color: #fff; user-select: none; }
+  #c { display: block; touch-action: none; }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #currency { position: absolute; top: 16px; left: 18px; font-size: 26px;
+    color: #fff; text-shadow: 0 0 8px #6cf; }
+  #currency .orb { display: inline-block; width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; box-shadow: 0 0 10px #fff; vertical-align: -2px; margin-right: 6px; }
+  #kills { position: absolute; top: 16px; right: 18px; font-size: 24px; text-shadow: 0 0 8px #6cf; }
+  #crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    font-size: 30px; color: #fff; opacity: .85; }
+  #storage { position: absolute; bottom: 14px; left: 14px; font-size: 16px; color: #9ed8ff;
+    background: rgba(20,20,40,.5); padding: 8px 12px; border-radius: 10px;
+    border: 1px solid #2a3a66; }
+  #storage .tank { display: flex; gap: 4px; margin-top: 5px; min-height: 16px; }
+  #storage .g { width: 14px; height: 14px; border-radius: 50%; }
+
+  /* Screens */
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    background: radial-gradient(circle at 50% 30%, #1c1030, #0a0612 70%); z-index: 10; }
+  .hidden { display: none !important; }
+  h1 { font-size: 56px; letter-spacing: 2px; color: #7fd2ff; text-shadow: 0 0 20px #2a6cff; }
+  h2 { font-size: 34px; color: #7fd2ff; margin-bottom: 6px; }
+  .sub { color: #9aa; font-size: 15px; max-width: 520px; text-align: center; }
+  .profile { color: #cfe; font-size: 17px; margin-bottom: 8px; }
+  button { font: inherit; font-size: 20px; padding: 12px 26px; min-width: 280px;
+    color: #fff; background: #30264e; border: 1px solid #5a4a9a; border-radius: 10px;
+    cursor: pointer; transition: .12s; }
+  button:hover { background: #3f6; background: #2a6cff; border-color: #7fd2ff; }
+  .small { min-width: 150px; font-size: 16px; padding: 9px 16px; }
+  input { font: inherit; font-size: 20px; padding: 10px 14px; border-radius: 8px;
+    border: 1px solid #5a4a9a; background: #160f28; color: #fff; text-align: center; }
+  #storeRows { display: flex; flex-direction: column; gap: 8px; width: 540px; }
+  .srow { display: flex; align-items: center; justify-content: space-between;
+    background: #1b1330; border: 1px solid #34285c; border-radius: 8px; padding: 8px 14px; }
+  .srow .name { font-size: 18px; }
+  .srow .meta { color: #9aa; font-size: 14px; }
+  .info { color: #ffd86b; min-height: 22px; font-size: 16px; }
+  .tag { color: #8df; font-size: 14px; }
+  a.link { color: #7fd2ff; }
+
+  /* Touch controls (mobile) */
+  #touch { position: fixed; inset: 0; z-index: 6; display: none; pointer-events: none; }
+  #joyBase { position: absolute; width: 130px; height: 130px; margin: -65px; border-radius: 50%;
+    border: 2px solid rgba(150,200,255,.5); background: rgba(40,50,90,.25); display: none; }
+  #joyKnob { position: absolute; width: 58px; height: 58px; margin: -29px; border-radius: 50%;
+    background: rgba(150,210,255,.65); box-shadow: 0 0 14px #6cf; display: none; }
+  #vacBtn { position: absolute; right: 26px; bottom: 30px; width: 104px; height: 104px;
+    border-radius: 50%; background: rgba(40,200,230,.28); border: 3px solid #28c8e6;
+    color: #d6fbff; font-size: 14px; display: flex; align-items: center; justify-content: center;
+    text-align: center; pointer-events: auto; }
+  #vacBtn:active { background: rgba(40,200,230,.6); }
+  #touchMenu { position: absolute; left: 12px; top: 12px; pointer-events: auto;
+    background: rgba(30,30,60,.55); border: 1px solid #5a4a9a; border-radius: 8px;
+    color: #fff; padding: 9px 13px; font-size: 14px; }
+
+  /* Make menus/buttons fit small phone screens */
+  @media (max-width: 640px) {
+    h1 { font-size: 34px; } h2 { font-size: 24px; }
+    button { font-size: 18px; min-width: auto; width: 82vw; }
+    input { width: 82vw; }
+    #storeRows { width: 94vw; }
+    .srow .name { font-size: 15px; } .srow .meta { font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="currency"><span class="orb"></span><span id="currencyVal">0</span></div>
+  <div id="kills">Kills: 0</div>
+  <div id="crosshair">+</div>
+  <div id="storage">Vacuum storage <span id="storeCount">x0</span>
+    <div class="tank" id="tank"></div>
+  </div>
+</div>
+
+<!-- Touch controls (mobile) -->
+<div id="touch">
+  <button id="touchMenu">☰ Menu</button>
+  <div id="joyBase"></div>
+  <div id="joyKnob"></div>
+  <div id="vacBtn">HOLD<br>VACUUM</div>
+</div>
+
+<!-- Name entry -->
+<div class="screen" id="nameScreen">
+  <h1>GHOST HUNTER</h1>
+  <h2>Enter Your Name</h2>
+  <input id="nameInput" maxlength="14" placeholder="Hunter" />
+  <button id="nameConfirm">Confirm</button>
+</div>
+
+<!-- Main menu -->
+<div class="screen hidden" id="menuScreen">
+  <h1>GHOST HUNTER ONLINE</h1>
+  <div class="profile" id="menuProfile"></div>
+  <button id="btnPlay">Singleplayer</button>
+  <button id="btnStore">Store</button>
+  <button id="btnScore">Max Score</button>
+  <button id="btnControls">Controls: PC</button>
+  <button id="btnFull">Fullscreen</button>
+  <div class="info" id="menuInfo"></div>
+</div>
+
+<!-- Store -->
+<div class="screen hidden" id="storeScreen">
+  <h2>STORE</h2>
+  <div class="profile" id="storeCurrency"></div>
+  <div id="storeRows"></div>
+  <div class="info" id="storeInfo"></div>
+  <button class="small" id="storeBack">Back</button>
+</div>
+
+<!-- Game over -->
+<div class="screen hidden" id="overScreen">
+  <h2 style="color:#ff5a5a">GAME OVER</h2>
+  <div class="profile" id="overStats"></div>
+  <div class="tag" id="overBest"></div>
+  <button id="btnAgain">Play Again</button>
+  <button class="small" id="btnMenu">Main Menu</button>
+</div>
+
+<!-- Pause / click-to-play hint -->
+<div class="screen hidden" id="pauseScreen">
+  <h2>Paused</h2>
+  <div class="sub">Click to resume. Move: <b>WASD</b> · Look: <b>mouse</b> ·
+    Vacuum: <b>hold left mouse</b> · Menu: <b>Esc</b> twice</div>
+  <button id="btnResume">Resume</button>
+  <button class="small" id="btnQuit">Quit to Menu</button>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+// ----------------------------------------------------------------------------
+// Config (mirrors the desktop game)
+// ----------------------------------------------------------------------------
+const GHOSTS = {
+  white:  { name:'White Ghost',  hp:50,  color:0xffffff, currency:10,  score:10,  speed:3.0, scale:1.0, weight:50 },
+  blue:   { name:'Blue Ghost',   hp:100, color:0x4d80ff, currency:25,  score:25,  speed:3.6, scale:1.1, weight:30 },
+  red:    { name:'Red Ghost',    hp:200, color:0xff3333, currency:50,  score:50,  speed:4.2, scale:1.3, weight:15 },
+  shadow: { name:'Shadow Ghost', hp:500, color:0x241038, currency:200, score:200, speed:3.4, scale:2.0, weight:5  },
+};
+const WEAPONS = [
+  { key:'starter',   name:'Ghost Starter Kit', damage:10,  price:0 },
+  { key:'spirit',    name:'Spirit Blaster',    damage:20,  price:100 },
+  { key:'destroyer', name:'Ghost Destroyer',   damage:35,  price:300 },
+  { key:'phantom',   name:'Phantom Cannon',    damage:50,  price:750 },
+  { key:'soul',      name:'Soul Eraser',       damage:75,  price:1500 },
+  { key:'darkx',     name:'Dark Hunter X',     damage:100, price:3000 },
+];
+const WEAPON_BY_KEY = Object.fromEntries(WEAPONS.map(w => [w.key, w]));
+const SUCTION_FACTOR = 7, ARENA = 50, SPAWN_RADIUS = 15, MAX_GHOSTS = 8,
+      SPAWN_INTERVAL = 2.4, KILL_DIST = 1.8, VACUUM_RANGE = 70, VACUUM_PULL = 5,
+      VACUUM_MIN = 2.6, PLAYER_SPEED = 7, EYE = 1.8;
+
+// ----------------------------------------------------------------------------
+// Save (localStorage)
+// ----------------------------------------------------------------------------
+const SAVE_KEY = 'ghosthunter_save';
+function loadProfile() {
+  let p = { name:'', currency:0, owned:['starter'], equipped:'starter', kills:0, best:0 };
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) Object.assign(p, s); } catch (e) {}
+  if (!p.owned.includes('starter')) p.owned.push('starter');
+  return p;
+}
+function saveProfile() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(profile)); } catch (e) {} }
+let profile = loadProfile();
+
+// ----------------------------------------------------------------------------
+// Three.js scene
+// ----------------------------------------------------------------------------
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1e1030);
+scene.fog = new THREE.FogExp2(0x160e26, 0.022);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 400);
+const controls = new PointerLockControls(camera, document.body);
+scene.add(controls.getObject());
+
+scene.add(new THREE.AmbientLight(0x8888aa, 0.7));
+const dir = new THREE.DirectionalLight(0xddccff, 0.6); dir.position.set(5,20,8); scene.add(dir);
+
+// Floor
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA, ARENA),
+  new THREE.MeshStandardMaterial({ color:0x2e2244 }));
+floor.rotation.x = -Math.PI/2; scene.add(floor);
+// Grid for a haunted-tile feel
+const grid = new THREE.GridHelper(ARENA, ARENA, 0x4a3a6a, 0x3a2c54);
+grid.position.y = 0.02; scene.add(grid);
+// Walls
+const wallMat = new THREE.MeshStandardMaterial({ color:0x281c3c });
+const half = ARENA/2;
+for (const [x,z,sx,sz] of [[-half,0,1,ARENA],[half,0,1,ARENA],[0,-half,ARENA,1],[0,half,ARENA,1]]) {
+  const w = new THREE.Mesh(new THREE.BoxGeometry(sx,6,sz), wallMat);
+  w.position.set(x,3,z); scene.add(w);
+}
+// Tombstones + colored lamps for atmosphere
+for (let i=0;i<24;i++) {
+  const t = new THREE.Mesh(new THREE.BoxGeometry(0.8,1.3,0.4),
+    new THREE.MeshStandardMaterial({ color:0x3c3c46 }));
+  t.position.set((Math.random()-0.5)*(ARENA-6), 0.65, (Math.random()-0.5)*(ARENA-6));
+  scene.add(t);
+}
+for (const col of [0x00e5ff,0xff43d0,0xffa033]) {
+  const lamp = new THREE.PointLight(col, 30, 30); lamp.position.set((Math.random()-0.5)*30, 5, (Math.random()-0.5)*30);
+  scene.add(lamp);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.4,12,12),
+    new THREE.MeshBasicMaterial({ color: col })); bulb.position.copy(lamp.position); scene.add(bulb);
+}
+
+// On-screen vacuum gun (attached to camera)
+const gun = new THREE.Group();
+const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.13,0.32,16),
+  new THREE.MeshStandardMaterial({ color:0x88c8ff, transparent:true, opacity:0.55 }));
+tank.position.set(0.3,-0.28,-0.7); gun.add(tank);
+const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.06,0.5,12),
+  new THREE.MeshStandardMaterial({ color:0x3a4a66 }));
+nozzle.position.set(0.18,-0.18,-1.0); nozzle.rotation.x = Math.PI/2.4; gun.add(nozzle);
+const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.07,12,12),
+  new THREE.MeshBasicMaterial({ color:0x28c8e6 })); muzzle.position.set(0.12,-0.05,-1.25); gun.add(muzzle);
+camera.add(gun); scene.add(camera);
+
+// Vacuum beam
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.25,1,10,1,true),
+  new THREE.MeshBasicMaterial({ color:0x6fe0ff, transparent:true, opacity:0.45, side:THREE.DoubleSide }));
+beam.visible = false; scene.add(beam);
+
+// ----------------------------------------------------------------------------
+// Ghosts
+// ----------------------------------------------------------------------------
+const ghosts = [];
+function makeGhostMesh(type) {
+  const d = GHOSTS[type];
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color:d.color, emissive:d.color, emissiveIntensity:0.25 });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.5,18,18), mat); head.position.y=0.35; g.add(head);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.5,18,18), mat);
+  body.scale.set(1,1.2,1); body.position.y=-0.1; g.add(body);
+  for (const bx of [-0.45,-0.15,0.15,0.45]) {
+    const f = new THREE.Mesh(new THREE.SphereGeometry(0.22,12,12), mat); f.position.set(bx,-0.5,0); g.add(f);
+  }
+  const eyeMat = new THREE.MeshBasicMaterial({ color:0x000000 });
+  for (const ex of [-0.2,0.2]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.1,10,10), eyeMat); e.position.set(ex,0.45,0.42); g.add(e);
+  }
+  g.scale.setScalar(d.scale);
+  return g;
+}
+function pickType() {
+  const total = Object.values(GHOSTS).reduce((s,d)=>s+d.weight,0);
+  let r = Math.random()*total;
+  for (const [k,d] of Object.entries(GHOSTS)) { if ((r-=d.weight) <= 0) return k; }
+  return 'white';
+}
+function spawnGhost() {
+  if (ghosts.length >= MAX_GHOSTS) return;
+  const type = pickType(), d = GHOSTS[type];
+  const a = Math.random()*Math.PI*2, r = SPAWN_RADIUS*(0.55+Math.random()*0.45);
+  const p = controls.getObject().position;
+  const mesh = makeGhostMesh(type);
+  mesh.position.set(p.x + Math.cos(a)*r, 1.5, p.z + Math.sin(a)*r);
+  scene.add(mesh);
+  ghosts.push({ type, mesh, hp:d.hp, maxhp:d.hp, data:d, bob:Math.random()*6.28 });
+}
+
+// ----------------------------------------------------------------------------
+// Game state + run
+// ----------------------------------------------------------------------------
+let state = null, running = false, spawnTimer = 0;
+const keys = {};
+const velocity = new THREE.Vector3();
+let suckTarget = null, mouseDown = false;
+
+function startRun() {
+  for (const g of ghosts) scene.remove(g.mesh);
+  ghosts.length = 0;
+  state = { currency: profile.currency, startCurrency: profile.currency, kills:0, score:0,
+            captured:[], weapon: WEAPON_BY_KEY[profile.equipped] || WEAPON_BY_KEY.starter, over:false };
+  controls.getObject().position.set(0, EYE, 0);
+  camera.rotation.set(0,0,0); controls.getObject().rotation.set(0,0,0);
+  velocity.set(0,0,0); spawnTimer = 1;
+  suckTarget = null; beam.visible = false;
+  updateHUD(); refreshTank();
+  showScreen(null); hud.style.display = 'block';
+  running = true;
+  if (useTouch) {
+    lookYaw = 0; lookPitch = 0; camera.rotation.set(0, 0, 0);
+    document.getElementById('touch').style.display = 'block';
+  } else {
+    controls.lock();
+  }
+}
+
+function gameOver() {
+  if (state.over) return;
+  state.over = true; running = false; beam.visible = false;
+  profile.currency = state.currency;
+  profile.kills += state.kills;
+  const newBest = state.score > profile.best;
+  if (newBest) profile.best = state.score;
+  saveProfile();
+  controls.unlock();
+  overStats.innerHTML = `Score: <b>${state.score}</b><br>Kills: <b>${state.kills}</b>` +
+    `<br>Currency earned: <b>${state.currency - state.startCurrency}</b>` +
+    `<br>Ghosts jailed: <b>${state.captured.length}</b>`;
+  overBest.textContent = newBest && state.score>0 ? '★ NEW BEST SCORE! ★' : '';
+  showScreen(overScreen); hud.style.display = 'none';
+  document.getElementById('touch').style.display = 'none';
+}
+
+// ----------------------------------------------------------------------------
+// Vacuum
+// ----------------------------------------------------------------------------
+const raycaster = new THREE.Raycaster(); raycaster.far = VACUUM_RANGE;
+const centerNDC = new THREE.Vector2(0,0);
+function acquireTarget() {
+  raycaster.setFromCamera(centerNDC, camera);
+  let best = null, bestDot = Math.cos(12*Math.PI/180);
+  const camPos = controls.getObject().position;
+  const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
+  for (const g of ghosts) {
+    const to = g.mesh.position.clone().sub(camPos); const dist = to.length();
+    if (dist===0 || dist>VACUUM_RANGE) continue;
+    const dot = fwd.dot(to.normalize());
+    if (dot > bestDot) { bestDot = dot; best = g; }
+  }
+  return best;
+}
+function updateVacuum(dt) {
+  if (!mouseDown || !running) { suckTarget = null; beam.visible = false; return; }
+  if (!suckTarget || !ghosts.includes(suckTarget)) suckTarget = acquireTarget();
+  if (!suckTarget) { beam.visible = false; return; }
+  const g = suckTarget;
+  // drain
+  g.hp -= state.weapon.damage * SUCTION_FACTOR * dt;
+  // pull toward player
+  const camPos = controls.getObject().position;
+  const to = new THREE.Vector3(camPos.x, g.mesh.position.y, camPos.z).sub(g.mesh.position);
+  if (to.length() > VACUUM_MIN) g.mesh.position.add(to.normalize().multiplyScalar(VACUUM_PULL*dt));
+  g.mesh.rotation.y += dt*12; g.mesh.scale.multiplyScalar(1 - dt*0.4);
+  // beam from muzzle to ghost
+  const mz = new THREE.Vector3(); muzzle.getWorldPosition(mz);
+  drawBeam(mz, g.mesh.position);
+  if (g.hp <= 0) { captureGhost(g); suckTarget = null; beam.visible = false; }
+}
+function drawBeam(a, b) {
+  beam.visible = true;
+  const mid = a.clone().add(b).multiplyScalar(0.5); beam.position.copy(mid);
+  const len = a.distanceTo(b); beam.scale.set(1, len, 1);
+  beam.lookAt(b); beam.rotateX(Math.PI/2);
+}
+function captureGhost(g) {
+  state.kills++; state.currency += g.data.currency; state.score += g.data.score;
+  state.captured.push(g.type);
+  scene.remove(g.mesh); const i = ghosts.indexOf(g); if (i>=0) ghosts.splice(i,1);
+  updateHUD(); refreshTank();
+}
+
+// ----------------------------------------------------------------------------
+// Per-frame
+// ----------------------------------------------------------------------------
+let prev = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - prev)/1000); prev = now;
+  if (running && !state.over) {
+    // movement (keyboard on desktop, virtual joystick on touch)
+    const mx = useTouch ? joyVec.x : (keys['KeyD']?1:0)-(keys['KeyA']?1:0);
+    const mz = useTouch ? joyVec.z : (keys['KeyS']?1:0)-(keys['KeyW']?1:0);
+    const dir3 = new THREE.Vector3(mx, 0, mz);
+    velocity.x = dir3.x; velocity.z = dir3.z;
+    if (velocity.lengthSq()>0) velocity.normalize();
+    controls.moveRight(velocity.x * PLAYER_SPEED * dt);
+    controls.moveForward(-velocity.z * PLAYER_SPEED * dt);
+    const pos = controls.getObject().position;
+    pos.x = Math.max(-half+1, Math.min(half-1, pos.x));
+    pos.z = Math.max(-half+1, Math.min(half-1, pos.z));
+    pos.y = EYE;
+    // spawn
+    spawnTimer -= dt; if (spawnTimer <= 0) { spawnGhost(); spawnTimer = SPAWN_INTERVAL; }
+    // ghosts chase
+    for (const g of ghosts) {
+      const gp = g.mesh.position;
+      const to = new THREE.Vector3(pos.x, gp.y, pos.z).sub(gp);
+      const d = to.length();
+      if (g !== suckTarget) {
+        if (d>0) gp.add(to.normalize().multiplyScalar(g.data.speed*dt));
+        gp.y = 1.5 + Math.sin(now/1000*3 + g.bob)*0.2;
+        g.mesh.lookAt(pos.x, gp.y, pos.z);
+        g.mesh.scale.lerp(new THREE.Vector3().setScalar(g.data.scale), 1-Math.pow(0.01,dt));
+      }
+      if (new THREE.Vector3(pos.x,pos.y,pos.z).distanceTo(gp) < KILL_DIST && g !== suckTarget) gameOver();
+    }
+    updateVacuum(dt);
+    // gun bob
+    const moving = velocity.lengthSq() > 0;
+    gun.position.y = (moving ? Math.sin(now/1000*9)*0.012 : 0);
+  }
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+
+// ----------------------------------------------------------------------------
+// HUD + screens
+// ----------------------------------------------------------------------------
+const hud = document.getElementById('hud');
+const currencyVal = document.getElementById('currencyVal');
+const killsEl = document.getElementById('kills');
+const storeCount = document.getElementById('storeCount');
+const tankEl = document.getElementById('tank');
+function updateHUD() { currencyVal.textContent = state.currency; killsEl.textContent = 'Kills: '+state.kills; }
+function refreshTank() {
+  storeCount.textContent = 'x'+state.captured.length;
+  tankEl.innerHTML = '';
+  for (const t of state.captured.slice(-8)) {
+    const d = document.createElement('div'); d.className='g';
+    d.style.background = '#'+GHOSTS[t].color.toString(16).padStart(6,'0'); tankEl.appendChild(d);
+  }
+}
+
+const nameScreen=document.getElementById('nameScreen'), menuScreen=document.getElementById('menuScreen'),
+      storeScreen=document.getElementById('storeScreen'), overScreen=document.getElementById('overScreen'),
+      pauseScreen=document.getElementById('pauseScreen');
+const allScreens=[nameScreen,menuScreen,storeScreen,overScreen,pauseScreen];
+function showScreen(s) { for (const x of allScreens) x.classList.toggle('hidden', x!==s); }
+
+function showMenu() {
+  running = false; state = null; hud.style.display='none';
+  document.getElementById('touch').style.display = 'none';
+  document.getElementById('menuProfile').innerHTML =
+    `${profile.name} &nbsp; · &nbsp; <span style="color:#9ed8ff">Currency ${profile.currency}</span>` +
+    ` &nbsp; · &nbsp; <span style="color:#ffd86b">Best ${profile.best}</span>` +
+    ` &nbsp; · &nbsp; <span style="color:#aaa">Kills ${profile.kills}</span>`;
+  document.getElementById('menuInfo').textContent='';
+  updateControlsBtn();
+  showScreen(menuScreen);
+}
+
+function openStore() {
+  document.getElementById('storeCurrency').textContent = 'Currency: '+profile.currency;
+  document.getElementById('storeInfo').textContent='';
+  const rows = document.getElementById('storeRows'); rows.innerHTML='';
+  for (const w of WEAPONS) {
+    const owned = profile.owned.includes(w.key), eq = profile.equipped===w.key;
+    const row = document.createElement('div'); row.className='srow';
+    row.innerHTML = `<div><div class="name">${w.name}</div>
+      <div class="meta">DMG ${w.damage}${owned?'':' · Price '+w.price}</div></div>`;
+    const b = document.createElement('button'); b.className='small';
+    if (eq) { b.textContent='EQUIPPED'; b.style.background='#1f5a32'; b.disabled=true; }
+    else if (owned) { b.textContent='Equip'; b.onclick=()=>{ profile.equipped=w.key; saveProfile(); openStore(); }; }
+    else { const can = profile.currency>=w.price; b.textContent = can?'Buy':'Locked'; b.disabled=!can;
+      b.onclick=()=>{ if(profile.currency>=w.price){ profile.currency-=w.price; profile.owned.push(w.key);
+        profile.equipped=w.key; saveProfile();
+        document.getElementById('storeInfo').textContent='Purchased & equipped '+w.name+'!'; openStore(); } }; }
+    row.appendChild(b); rows.appendChild(row);
+  }
+  showScreen(storeScreen);
+}
+
+// ----------------------------------------------------------------------------
+// Wiring
+// ----------------------------------------------------------------------------
+document.getElementById('nameConfirm').onclick = () => {
+  profile.name = (document.getElementById('nameInput').value || 'Hunter').slice(0,14);
+  saveProfile(); showMenu();
+};
+document.getElementById('btnPlay').onclick = startRun;
+document.getElementById('btnStore').onclick = openStore;
+document.getElementById('btnScore').onclick = () =>
+  document.getElementById('menuInfo').textContent = `Max Score: ${profile.best} · Lifetime kills: ${profile.kills}`;
+document.getElementById('btnFull').onclick = () =>
+  (document.fullscreenElement ? document.exitFullscreen() : document.body.requestFullscreen());
+const btnControls = document.getElementById('btnControls');
+function updateControlsBtn() {
+  btnControls.textContent = 'Controls: ' + (profile.controls === 'phone' ? 'Phone (touch)' : 'PC (mouse + keys)');
+}
+btnControls.onclick = () => {
+  profile.controls = profile.controls === 'phone' ? 'pc' : 'phone';
+  useTouch = profile.controls === 'phone';
+  saveProfile(); updateControlsBtn();
+  document.getElementById('menuInfo').textContent = useTouch
+    ? 'Phone mode: left = move joystick, right = look, button = vacuum.'
+    : 'PC mode: WASD to move, mouse to look, hold left-click to vacuum.';
+};
+document.getElementById('storeBack').onclick = showMenu;
+document.getElementById('btnAgain').onclick = startRun;
+document.getElementById('btnMenu').onclick = showMenu;
+document.getElementById('btnResume').onclick = () => controls.lock();
+document.getElementById('btnQuit').onclick = showMenu;
+
+// Pointer lock <-> pause
+controls.addEventListener('lock', () => { if (state && !state.over) { running=true; showScreen(null); hud.style.display='block'; } });
+controls.addEventListener('unlock', () => { if (state && !state.over) { running=false; hud.style.display='none'; showScreen(pauseScreen); } });
+
+addEventListener('keydown', e => { keys[e.code]=true; });
+addEventListener('keyup', e => { keys[e.code]=false; });
+addEventListener('mousedown', e => { if (e.button===0) mouseDown=true; });
+addEventListener('mouseup', e => { if (e.button===0) mouseDown=false; });
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+renderer.setSize(innerWidth, innerHeight);
+
+// ---- Touch controls (mobile): joystick to move, drag to look, button to vacuum ----
+// The player picks PC or Phone on the menu; we just default to the detected type.
+const autoTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (!profile.controls) { profile.controls = autoTouch ? 'phone' : 'pc'; saveProfile(); }
+let useTouch = profile.controls === 'phone';
+const joyVec = { x:0, z:0 };
+let lookYaw = 0, lookPitch = 0;
+const LOOK_SENS = 0.005, JOY_MAX = 60;
+let joyId = null, lookId = null, vacId = null, joyCx = 0, joyCy = 0, lookX = 0, lookY = 0;
+const joyBase = document.getElementById('joyBase'), joyKnob = document.getElementById('joyKnob');
+const vacBtn = document.getElementById('vacBtn'), touchMenuBtn = document.getElementById('touchMenu');
+touchMenuBtn.addEventListener('click', showMenu);
+const inEl = (el,x,y) => { const r = el.getBoundingClientRect();
+  return x>=r.left && x<=r.right && y>=r.top && y<=r.bottom; };
+
+function tStart(e) {
+  if (!running || !useTouch) return;
+  for (const t of e.changedTouches) {
+    if (inEl(vacBtn, t.clientX, t.clientY)) { vacId = t.identifier; mouseDown = true; }
+    else if (inEl(touchMenuBtn, t.clientX, t.clientY)) { /* let the button's click fire */ }
+    else if (t.clientX < innerWidth*0.5 && joyId === null) {
+      joyId = t.identifier; joyCx = t.clientX; joyCy = t.clientY;
+      joyBase.style.display = joyKnob.style.display = 'block';
+      joyBase.style.left = joyKnob.style.left = joyCx+'px';
+      joyBase.style.top  = joyKnob.style.top  = joyCy+'px';
+    } else if (lookId === null) { lookId = t.identifier; lookX = t.clientX; lookY = t.clientY; }
+  }
+}
+function tMove(e) {
+  if (!running || !useTouch) return;
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyId) {
+      let dx = t.clientX-joyCx, dy = t.clientY-joyCy; const len = Math.hypot(dx,dy);
+      if (len > JOY_MAX) { dx = dx/len*JOY_MAX; dy = dy/len*JOY_MAX; }
+      joyKnob.style.left = (joyCx+dx)+'px'; joyKnob.style.top = (joyCy+dy)+'px';
+      joyVec.x = dx/JOY_MAX; joyVec.z = dy/JOY_MAX;
+    } else if (t.identifier === lookId) {
+      lookYaw -= (t.clientX-lookX)*LOOK_SENS; lookPitch -= (t.clientY-lookY)*LOOK_SENS;
+      lookX = t.clientX; lookY = t.clientY;
+      lookPitch = Math.max(-1.4, Math.min(1.4, lookPitch));
+      camera.rotation.set(lookPitch, lookYaw, 0);
+    }
+  }
+}
+function tEnd(e) {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyId) { joyId = null; joyVec.x = 0; joyVec.z = 0;
+      joyBase.style.display = joyKnob.style.display = 'none'; }
+    else if (t.identifier === lookId) lookId = null;
+    else if (t.identifier === vacId) { vacId = null; mouseDown = false; }
+  }
+}
+camera.rotation.order = 'YXZ';
+addEventListener('touchstart', tStart, { passive:false });
+addEventListener('touchmove', tMove, { passive:false });
+addEventListener('touchend', tEnd);
+addEventListener('touchcancel', tEnd);
+
+// Boot
+if (profile.name) showMenu(); else { showScreen(nameScreen); document.getElementById('nameInput').focus(); }
+</script>
+</body>
+</html>
